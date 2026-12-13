@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: loev-online-okey
+    runtime: python
+    plan: free
+    buildCommand: ""
+    startCommand: "python -u server.py"
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: DATA_DIR
+        value: /tmp/okey_data
+      - key: PYTHONUNBUFFERED
+        value: "1"
