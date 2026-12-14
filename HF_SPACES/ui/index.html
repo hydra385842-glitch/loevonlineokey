@@ -324,6 +324,82 @@
   .radar-row:hover{background:rgba(255,255,255,.11)}
   .hidden{display:none!important}
 
+  /* Side-by-Side Stage: Chat NEVER overlaps table, player names, or rack! */
+  .game-stage{
+    width:100%;max-width:1520px;display:flex;align-items:flex-start;justify-content:center;gap:14px;
+  }
+  .game-stage .table{flex:1;min-width:0;max-width:1140px}
+
+  /* Compact Non-Blocking Smartboard Chat & Custom Turkish Q Keyboard (Zero OS Keyboard!) */
+  .unread-dot{
+    background:#ef4444;color:#fff;font-size:11px;font-weight:900;
+    padding:1px 6px;border-radius:999px;margin-left:4px;
+    box-shadow:0 2px 8px rgba(239,68,68,.65);
+  }
+  #chatDrawer{
+    width:350px;flex-shrink:0;align-self:stretch;
+    background:rgba(10,17,30,.9);backdrop-filter:blur(12px);
+    border:1.5px solid rgba(251,191,36,.38);border-radius:16px;
+    box-shadow:0 14px 36px rgba(0,0,0,.55);
+    display:flex;flex-direction:column;overflow:hidden;
+    animation:cardPop .22s cubic-bezier(.22,1,.36,1);
+    max-height:calc(100vh - 96px);
+  }
+  .chat-head{
+    display:flex;justify-content:space-between;align-items:center;gap:6px;
+    padding:9px 11px;background:rgba(30,41,59,.92);border-bottom:1px solid rgba(255,255,255,.1);
+  }
+  .chat-head-title{font-weight:800;font-size:13px;color:#fde68a;display:flex;align-items:center;gap:6px}
+  .chat-log{
+    flex:1;min-height:150px;overflow-y:auto;padding:8px 10px;display:flex;flex-direction:column;gap:5px;
+    font-size:13px;line-height:1.35;
+  }
+  .chat-msg{background:rgba(255,255,255,.06);border-radius:9px;padding:5px 8px;word-break:break-word}
+  .chat-msg.mine{background:rgba(14,165,233,.2);border:1px solid rgba(56,189,248,.28)}
+  .chat-sender{font-weight:800;color:#fbbf24;margin-right:5px}
+  .chat-msg.mine .chat-sender{color:#7dd3fc}
+  .chat-input-row{
+    display:flex;gap:6px;padding:7px 9px;background:rgba(15,23,42,.92);
+    border-top:1px solid rgba(255,255,255,.1);align-items:center;
+  }
+  /* Pure DIV display — NEVER triggers Smartboard / Mobile OS virtual keyboard! */
+  #chatDisplay{
+    flex:1;min-height:36px;max-height:54px;overflow-y:auto;
+    background:rgba(2,6,23,.85);border:1.5px solid rgba(251,191,36,.42);border-radius:9px;
+    padding:7px 10px;font-size:13.5px;color:#f8fafc;word-break:break-word;cursor:text;
+    display:flex;align-items:center;flex-wrap:wrap;
+  }
+  .chat-placeholder{color:#64748b;font-size:12.5px}
+  .chat-caret{
+    display:inline-block;width:2px;height:15px;background:#fbbf24;margin-left:1px;
+    animation:caretBlink 1s steps(1) infinite;vertical-align:middle;
+  }
+  @keyframes caretBlink{50%{opacity:0}}
+  /* Compact Turkish Q On-Screen Keyboard */
+  #vkb{
+    padding:6px 6px 8px;background:rgba(7,12,22,.96);border-top:1px solid rgba(255,255,255,.08);
+    display:flex;flex-direction:column;gap:4px;
+  }
+  .vkb-row{display:flex;gap:3px;justify-content:center}
+  .vkb-key{
+    flex:1;min-width:22px;height:33px;border:none;border-radius:7px;
+    background:linear-gradient(180deg,#334155,#1e293b);color:#f8fafc;
+    font-weight:800;font-size:13px;cursor:pointer;padding:0 2px;
+    box-shadow:0 2px 0 rgba(0,0,0,.45);transition:transform .07s,background .1s;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .vkb-key:active{transform:translateY(1px) scale(.94);background:#475569}
+  .vkb-key.fn{background:linear-gradient(180deg,#475569,#334155);font-size:11.5px;flex:1.45}
+  .vkb-key.fn.on{background:linear-gradient(180deg,#fbbf24,#d97706);color:#111}
+  .vkb-key.space{flex:3.2;font-size:11.5px}
+  .vkb-key.send{flex:1.8;background:linear-gradient(180deg,#10b981,#059669);color:#042016;font-size:12px}
+  .vkb-key.emo{font-size:15px;background:rgba(255,255,255,.08)}
+
+  @media (max-width:1080px){
+    .game-stage{flex-direction:column;align-items:center}
+    #chatDrawer{width:100%;max-width:720px;max-height:none}
+    .chat-log{max-height:170px}
+  }
   @media (max-width:860px){
     .table{grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto}
     .seat-top{grid-column:1/3;grid-row:1}
@@ -358,6 +434,7 @@
   <h1><span class="logo-pill">LOEV</span> 🀄 Online Okey <span class="badge" id="meBadge">Giriş Yapılmadı</span></h1>
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
     <span id="roomTag" class="badge badge-live hidden"></span>
+    <button class="btn btn-dark hidden" id="chatToggleBtn" onclick="toggleChat()">💬 Sohbet<span id="chatUnread" class="unread-dot hidden">0</span></button>
     <button class="btn btn-dark btn-icon" id="soundBtn" onclick="toggleSound()" title="Ses Aç/Kapat">🔊</button>
     <button class="btn btn-dark hidden" id="leaveBtn" onclick="goLobby()">🚪 Lobi</button>
   </div>
@@ -385,7 +462,8 @@
   <div id="recoveryInfo" style="margin-top:16px;font-size:12px;color:#94a3b8;border-top:1px solid rgba(255,255,255,.1);padding-top:10px"></div>
 </div>
 
-<div id="tableBox" class="table hidden">
+<div id="gameStage" class="game-stage hidden">
+<div id="tableBox" class="table">
   <div class="seat seat-top" id="sTop"></div>
   <div class="seat seat-left" id="sLeft"></div>
 
@@ -448,6 +526,25 @@
       <button class="react-btn" onclick="localReact('⚡ Hadi Bakalım!')">⚡ Hadi Bakalım!</button>
     </div>
   </div>
+</div>
+
+<div id="chatDrawer" class="hidden">
+  <div class="chat-head">
+    <div class="chat-head-title">💬 Masa Sohbeti</div>
+    <div style="display:flex;gap:5px">
+      <button class="btn btn-dark" style="padding:4px 8px;font-size:12px" id="vkbToggleBtn" onclick="toggleVkb()" title="Özel Klavyeyi Aç/Gizle">⌨️</button>
+      <button class="btn btn-dark" style="padding:4px 8px;font-size:12px" onclick="toggleChat()">✕</button>
+    </div>
+  </div>
+  <div class="chat-log" id="chatLog">
+    <div style="color:#64748b;font-size:12px;text-align:center;margin-top:14px">Henüz mesaj yok — normal klavyeyle veya alttaki özel klavyeyle yaz!</div>
+  </div>
+  <div class="chat-input-row">
+    <div id="chatDisplay" onclick="chatActive=true;renderChatDraft()" title="Normal klavye veya özel klavye ile yaz"></div>
+    <button class="btn btn-green" style="padding:8px 11px;font-size:13px" onclick="sendChat()">Gönder</button>
+  </div>
+  <div id="vkb"></div>
+</div>
 </div>
 
 <script>
@@ -541,15 +638,19 @@ function notify(msg, type='info', ms=3000){
 function localReact(txt){
   woodClack(1.3, 0.12);
   const rack = document.getElementById('rackShell');
-  if(!rack) return;
-  const r = rack.getBoundingClientRect();
-  const b = document.createElement('div');
-  b.className = 'bubble';
-  b.textContent = `${me.nickname}: ${txt}`;
-  b.style.left = (r.left + r.width/2) + 'px';
-  b.style.top = (r.top - 10) + 'px';
-  document.body.appendChild(b);
-  setTimeout(() => b.remove(), 2150);
+  if(rack){
+    const r = rack.getBoundingClientRect();
+    const b = document.createElement('div');
+    b.className = 'bubble';
+    b.textContent = `${me.nickname}: ${txt}`;
+    b.style.left = (r.left + r.width/2) + 'px';
+    b.style.top = (r.top - 10) + 'px';
+    document.body.appendChild(b);
+    setTimeout(() => b.remove(), 2150);
+  }
+  if(curRoom && me.device_id && me.token){
+    api('/api/room/chat', {room_id:curRoom, device_id:me.device_id, token:me.token, text:txt});
+  }
 }
 
 function flyTile(fromEl, toEl, htmlStr, spin=8){
@@ -611,11 +712,14 @@ async function register(){
 
 function showLobby(){
   document.getElementById('loginBox').classList.add('hidden');
-  document.getElementById('tableBox').classList.add('hidden');
+  document.getElementById('gameStage').classList.add('hidden');
   document.getElementById('winModal').classList.add('hidden');
   document.getElementById('lobbyBox').classList.remove('hidden');
   document.getElementById('leaveBtn').classList.add('hidden');
   document.getElementById('roomTag').classList.add('hidden');
+  document.getElementById('chatToggleBtn').classList.add('hidden');
+  document.getElementById('chatDrawer').classList.add('hidden');
+  chatOpen = false; chatActive = false; chatDraft = ''; lastChatId = 0; unreadChat = 0;
   document.getElementById('meBadge').textContent = '👤 ' + me.nickname;
   document.getElementById('recoveryInfo').textContent = `🔑 Cihaz Kurtarma Kodu: ${me.recovery} (Tarayıcı sıfırlanırsa profilini geri almak için not edebilirsin)`;
   pollLobby();
@@ -667,10 +771,12 @@ function openRoom(rid){
   animateDealWave = true;
   lastWinner = null;
   document.getElementById('lobbyBox').classList.add('hidden');
-  document.getElementById('tableBox').classList.remove('hidden');
+  document.getElementById('gameStage').classList.remove('hidden');
   document.getElementById('leaveBtn').classList.remove('hidden');
   document.getElementById('roomTag').classList.remove('hidden');
+  document.getElementById('chatToggleBtn').classList.remove('hidden');
   document.getElementById('roomTag').textContent = 'Masa #' + rid;
+  lastChatId = 0; unreadChat = 0; updateUnreadBadge();
   pollRoom();
 }
 
@@ -999,7 +1105,177 @@ function renderState(){
   }
   document.getElementById('rackRow0').innerHTML = r0;
   document.getElementById('rackRow1').innerHTML = r1;
+  renderChatMessages(st.chat || []);
 }
+
+// === Custom Non-Blocking Smartboard Chat + Turkish Q Keyboard (Zero OS Keyboard!) ===
+let chatOpen = false, chatActive = false, vkbOpen = true, vkbShift = false, vkbNums = false;
+let chatDraft = '', lastChatId = 0, unreadChat = 0;
+
+function escHtml(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function updateUnreadBadge(){
+  const el = document.getElementById('chatUnread');
+  if(!el) return;
+  el.textContent = unreadChat > 9 ? '9+' : String(unreadChat);
+  el.classList.toggle('hidden', unreadChat === 0 || chatOpen);
+}
+
+function toggleChat(){
+  chatOpen = !chatOpen;
+  chatActive = chatOpen;
+  document.getElementById('chatDrawer').classList.toggle('hidden', !chatOpen);
+  if(chatOpen){
+    unreadChat = 0;
+    updateUnreadBadge();
+    renderChatDraft();
+    renderVkb();
+    const log = document.getElementById('chatLog');
+    log.scrollTop = log.scrollHeight;
+  }
+}
+
+function toggleVkb(){
+  vkbOpen = !vkbOpen;
+  document.getElementById('vkb').classList.toggle('hidden', !vkbOpen);
+  document.getElementById('vkbToggleBtn').classList.toggle('btn-gold', vkbOpen);
+}
+
+function renderChatDraft(){
+  const el = document.getElementById('chatDisplay');
+  if(!el) return;
+  if(!chatDraft){
+    el.innerHTML = `<span class="chat-placeholder">Mesaj yaz (klavye / dokunmatik)...</span>${chatActive?'<span class="chat-caret"></span>':''}`;
+  } else {
+    el.innerHTML = `<span>${escHtml(chatDraft)}</span>${chatActive?'<span class="chat-caret"></span>':''}`;
+  }
+  el.scrollTop = el.scrollHeight;
+}
+
+function renderChatMessages(list){
+  if(!list || !list.length) return;
+  const newest = list[list.length - 1].id;
+  if(newest === lastChatId) return;
+  if(lastChatId > 0 && !chatOpen){
+    const added = list.filter(m => m.id > lastChatId && m.sender !== me.nickname);
+    if(added.length){
+      unreadChat += added.length;
+      updateUnreadBadge();
+      const last = added[added.length - 1];
+      notify(`💬 ${last.sender}: ${last.text}`, 'info', 2800);
+    }
+  }
+  lastChatId = newest;
+  const log = document.getElementById('chatLog');
+  log.innerHTML = list.map(m => {
+    const mine = m.sender === me.nickname;
+    return `<div class="chat-msg ${mine?'mine':''}"><span class="chat-sender">${escHtml(m.sender)}:</span><span>${escHtml(m.text)}</span></div>`;
+  }).join('');
+  log.scrollTop = log.scrollHeight;
+}
+
+async function sendChat(){
+  const txt = chatDraft.trim();
+  if(!txt || !curRoom) return;
+  chatDraft = '';
+  renderChatDraft();
+  woodClack(1.25, 0.14);
+  const r = await api('/api/room/chat', {room_id:curRoom, device_id:me.device_id, token:me.token, text:txt});
+  if(!r.ok){ notify(r.data.error || 'Mesaj gönderilemedi', 'warn', 2000); return; }
+  pollRoom();
+}
+
+function vkbPress(k){
+  woodClack(1.35, 0.08);
+  if(k === 'BACK'){ chatDraft = Array.from(chatDraft).slice(0, -1).join(''); }
+  else if(k === 'SPACE'){ if(chatDraft.length < 140) chatDraft += ' '; }
+  else if(k === 'SHIFT'){ vkbShift = !vkbShift; renderVkb(); return; }
+  else if(k === 'NUM'){ vkbNums = !vkbNums; renderVkb(); return; }
+  else if(k === 'SEND'){ sendChat(); return; }
+  else {
+    if(chatDraft.length < 140){
+      chatDraft += vkbShift ? k.toLocaleUpperCase('tr-TR') : k;
+      if(vkbShift){ vkbShift = false; renderVkb(); }
+    }
+  }
+  chatActive = true;
+  renderChatDraft();
+}
+
+function renderVkb(){
+  const vkb = document.getElementById('vkb');
+  if(!vkb) return;
+  vkb.classList.toggle('hidden', !vkbOpen);
+  const rows = vkbNums
+    ? [
+        ['1','2','3','4','5','6','7','8','9','0'],
+        ['!','?','. ',',',':','-','(',')','+','='],
+        ['😂','🔥','👏','❤️','😎','🀄','🏆','😅','BACK']
+      ]
+    : [
+        ['q','w','e','r','t','y','u','ı','o','p','ğ','ü'],
+        ['a','s','d','f','g','h','j','k','l','ş','i'],
+        ['SHIFT','z','x','c','v','b','n','m','ö','ç','BACK']
+      ];
+  let html = rows.map(row => '<div class="vkb-row">' + row.map(k => {
+    if(k === 'SHIFT') return `<button class="vkb-key fn ${vkbShift?'on':''}" onpointerdown="event.preventDefault();vkbPress('SHIFT')">⇧</button>`;
+    if(k === 'BACK') return `<button class="vkb-key fn" onpointerdown="event.preventDefault();vkbPress('BACK')">⌫</button>`;
+    const isEmo = vkbNums && k.length > 1 && !k.endsWith(' ');
+    const lbl = vkbShift ? k.toLocaleUpperCase('tr-TR') : k.trim();
+    const val = k.trim();
+    return `<button class="vkb-key ${isEmo?'emo':''}" onpointerdown="event.preventDefault();vkbPress('${val.replace(/'/g,"\\'")}')">${lbl}</button>`;
+  }).join('') + '</div>').join('');
+  html += `<div class="vkb-row">
+    <button class="vkb-key fn ${vkbNums?'on':''}" onpointerdown="event.preventDefault();vkbPress('NUM')">${vkbNums?'ABC':'123'}</button>
+    <button class="vkb-key emo" onpointerdown="event.preventDefault();vkbPress('😂')">😂</button>
+    <button class="vkb-key emo" onpointerdown="event.preventDefault();vkbPress('🔥')">🔥</button>
+    <button class="vkb-key space" onpointerdown="event.preventDefault();vkbPress('SPACE')">BOŞLUK</button>
+    <button class="vkb-key emo" onpointerdown="event.preventDefault();vkbPress('👏')">👏</button>
+    <button class="vkb-key send" onpointerdown="event.preventDefault();vkbPress('SEND')">Gönder ↵</button>
+  </div>`;
+  vkb.innerHTML = html;
+}
+
+// Physical keyboard listener (works seamlessly alongside custom Smartboard keyboard!)
+window.addEventListener('keydown', (e) => {
+  if(!curRoom || !chatOpen) return;
+  const tag = (document.activeElement?.tagName || '').toUpperCase();
+  if(tag === 'INPUT' || tag === 'TEXTAREA') return;
+  if(e.ctrlKey || e.metaKey || e.altKey) return;
+  if(e.key === 'Escape'){ toggleChat(); return; }
+  if(e.key === 'Enter'){ e.preventDefault(); sendChat(); return; }
+  if(e.key === 'Backspace'){ e.preventDefault(); chatDraft = Array.from(chatDraft).slice(0, -1).join(''); renderChatDraft(); return; }
+  if(e.key.length === 1){
+    e.preventDefault();
+    if(chatDraft.length < 140){ chatDraft += e.key; renderChatDraft(); }
+  }
+});
+
+// Draggable Chat Drawer Header (so it never blocks anything you want to see!)
+(() => {
+  const head = document.getElementById('chatDragHead');
+  const box = document.getElementById('chatDrawer');
+  if(!head || !box) return;
+  let cd = null;
+  head.addEventListener('pointerdown', (e) => {
+    if(e.target.closest('button')) return;
+    const r = box.getBoundingClientRect();
+    cd = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    box.style.right = 'auto'; box.style.bottom = 'auto';
+    box.style.left = r.left + 'px'; box.style.top = r.top + 'px';
+    const mv = (ev) => {
+      if(!cd) return;
+      const nx = Math.max(6, Math.min(window.innerWidth - box.offsetWidth - 6, ev.clientX - cd.dx));
+      const ny = Math.max(6, Math.min(window.innerHeight - box.offsetHeight - 6, ev.clientY - cd.dy));
+      box.style.left = nx + 'px'; box.style.top = ny + 'px';
+    };
+    const up = () => { cd = null; window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', mv);
+    window.addEventListener('pointerup', up);
+  });
+})();
 
 if(me.device_id && me.token && me.nickname){
   api('/api/register', {nickname:me.nickname, device_id:me.device_id, token:me.token}).then(r => {

@@ -122,9 +122,48 @@ def create_room(host_did: str, host_nick: str) -> dict:
         "last_action": f"{host_nick} masayı açtı, oyuncular bekleniyor...",
         "created_at": time.time(),
         "updated_at": time.time(),
+        "human_seen": {host_did: time.time()},
+        "chat": [],
+        "chat_seq": 0,
+        "chat_last": {},
     }
     ROOMS[rid] = room
     return room
+
+
+def leave_room(room: dict, did: str):
+    seat = seat_of(room, did)
+    room.get("human_seen", {}).pop(did, None)
+    if seat >= 0:
+        nick = room["seats"][seat]["nickname"]
+        if room["status"] == "waiting":
+            room["seats"][seat] = None
+            room["last_action"] = f"{nick} masadan ayrıldı."
+        else:
+            # If other humans remain, replace departing player with a bot so game continues;
+            # if no humans remain, the whole room is deleted immediately below.
+            room["seats"][seat]["is_bot"] = True
+            room["seats"][seat]["device_id"] = f"bot_{room['id']}_{seat}"
+            room["last_action"] = f"{nick} ayrıldı (bot devraldı)."
+        room["updated_at"] = time.time()
+    has_human = any(s is not None and not s["is_bot"] for s in room["seats"])
+    if not has_human:
+        ROOMS.pop(room["id"], None)
+
+
+def prune_dead_rooms(now: float):
+    # Remove humans who stopped polling for >20s (tab closed/offline) and delete 0-human rooms
+    for room in list(ROOMS.values()):
+        seen = room.setdefault("human_seen", {})
+        for s in list(room["seats"]):
+            if s and not s["is_bot"]:
+                last = seen.get(s["device_id"], room["created_at"])
+                if now - last > 20.0:
+                    leave_room(room, s["device_id"])
+                    if room["id"] not in ROOMS:
+                        break
+        if room["id"] in ROOMS and not any(s is not None and not s["is_bot"] for s in room["seats"]):
+            ROOMS.pop(room["id"], None)
 
 
 def seat_of(room: dict, device_id: str) -> int:
@@ -216,6 +255,7 @@ def bot_background_loop():
         time.sleep(1.1)
         with LOCK:
             now = time.time()
+            prune_dead_rooms(now)
             for room in list(ROOMS.values()):
                 if room["status"] == "waiting" and ENABLE_BACKFILL_BOTS:
                     if now - room["created_at"] >= 25.0:
@@ -268,6 +308,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if parsed.path == "/api/lobby":
             with LOCK:
+                prune_dead_rooms(time.time())
                 rooms_out = []
                 for r in ROOMS.values():
                     filled = sum(1 for s in r["seats"] if s is not None)
@@ -295,6 +336,8 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(404, {"error": "Masa bulunamadı"})
                     return
                 my_seat = seat_of(room, did)
+                if my_seat >= 0 and not room["seats"][my_seat]["is_bot"]:
+                    room.setdefault("human_seen", {})[did] = time.time()
                 seats_pub = []
                 for i in range(4):
                     s = room["seats"][i]
@@ -323,6 +366,7 @@ class Handler(BaseHTTPRequestHandler):
                     "winner": room["winner"],
                     "win_reason": room["win_reason"],
                     "last_action": room["last_action"],
+                    "chat": room.get("chat", [])[-35:],
                 }
             self._json(200, out)
             return
@@ -365,9 +409,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if parsed.path == "/api/quickplay":
+                prune_dead_rooms(time.time())
                 # Check if already in a room
                 for r in ROOMS.values():
                     if seat_of(r, did) >= 0:
+                        r.setdefault("human_seen", {})[did] = time.time()
                         self._json(200, {"room_id": r["id"]})
                         return
                 # Phase-1: Join first waiting human room immediately!
@@ -376,6 +422,7 @@ class Handler(BaseHTTPRequestHandler):
                         for i in range(4):
                             if r["seats"][i] is None:
                                 r["seats"][i] = {"device_id": did, "nickname": player["nickname"], "is_bot": False, "score": 0}
+                                r.setdefault("human_seen", {})[did] = time.time()
                                 r["last_action"] = f"{player['nickname']} masaya oturdu!"
                                 if all(s is not None for s in r["seats"]):
                                     start_new_round(r)
@@ -383,6 +430,14 @@ class Handler(BaseHTTPRequestHandler):
                                 return
                 r = create_room(did, player["nickname"])
                 self._json(200, {"room_id": r["id"]})
+                return
+
+            if parsed.path == "/api/room/leave":
+                rid = str(body.get("room_id", ""))
+                room = ROOMS.get(rid)
+                if room:
+                    leave_room(room, did)
+                self._json(200, {"ok": True})
                 return
 
             rid = str(body.get("room_id", ""))
@@ -397,6 +452,7 @@ class Handler(BaseHTTPRequestHandler):
                     for i in range(4):
                         if room["seats"][i] is None:
                             room["seats"][i] = {"device_id": did, "nickname": player["nickname"], "is_bot": False, "score": 0}
+                            room.setdefault("human_seen", {})[did] = time.time()
                             if all(s is not None for s in room["seats"]):
                                 start_new_round(room)
                             self._json(200, {"ok": True, "room_id": room["id"]})
@@ -430,6 +486,31 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     room["hands"][my_seat] = auto_sort_runs(room["hands"][my_seat], room["okey_color"], room["okey_num"])
                 self._json(200, {"ok": True})
+                return
+            if parsed.path == "/api/room/chat":
+                now = time.time()
+                last_t = room.setdefault("chat_last", {}).get(did, 0.0)
+                if now - last_t < 0.7:
+                    self._json(429, {"ok": False, "error": "Çok hızlı yazıyorsun, 1 sn bekle."})
+                    return
+                txt = " ".join(str(body.get("text", "")).strip().split())[:140]
+                if not txt:
+                    self._json(400, {"ok": False, "error": "Boş mesaj gönderilemez."})
+                    return
+                room["chat_last"][did] = now
+                room["chat_seq"] = room.get("chat_seq", 0) + 1
+                msg = {
+                    "id": room["chat_seq"],
+                    "sender": room["seats"][my_seat]["nickname"],
+                    "seat": my_seat,
+                    "text": txt,
+                    "ts": int(now),
+                }
+                chat_list = room.setdefault("chat", [])
+                chat_list.append(msg)
+                if len(chat_list) > 60:
+                    del chat_list[:-60]
+                self._json(200, {"ok": True, "msg": msg})
                 return
 
         self._send(404, "text/plain", b"Not Found")
