@@ -123,6 +123,9 @@ def create_room(host_did: str, host_nick: str) -> dict:
         "created_at": time.time(),
         "updated_at": time.time(),
         "human_seen": {host_did: time.time()},
+        "chat": [],
+        "chat_seq": 0,
+        "chat_last": {},
     }
     ROOMS[rid] = room
     return room
@@ -363,6 +366,7 @@ class Handler(BaseHTTPRequestHandler):
                     "winner": room["winner"],
                     "win_reason": room["win_reason"],
                     "last_action": room["last_action"],
+                    "chat": room.get("chat", [])[-35:],
                 }
             self._json(200, out)
             return
@@ -482,6 +486,31 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     room["hands"][my_seat] = auto_sort_runs(room["hands"][my_seat], room["okey_color"], room["okey_num"])
                 self._json(200, {"ok": True})
+                return
+            if parsed.path == "/api/room/chat":
+                now = time.time()
+                last_t = room.setdefault("chat_last", {}).get(did, 0.0)
+                if now - last_t < 0.7:
+                    self._json(429, {"ok": False, "error": "Çok hızlı yazıyorsun, 1 sn bekle."})
+                    return
+                txt = " ".join(str(body.get("text", "")).strip().split())[:140]
+                if not txt:
+                    self._json(400, {"ok": False, "error": "Boş mesaj gönderilemez."})
+                    return
+                room["chat_last"][did] = now
+                room["chat_seq"] = room.get("chat_seq", 0) + 1
+                msg = {
+                    "id": room["chat_seq"],
+                    "sender": room["seats"][my_seat]["nickname"],
+                    "seat": my_seat,
+                    "text": txt,
+                    "ts": int(now),
+                }
+                chat_list = room.setdefault("chat", [])
+                chat_list.append(msg)
+                if len(chat_list) > 60:
+                    del chat_list[:-60]
+                self._json(200, {"ok": True, "msg": msg})
                 return
 
         self._send(404, "text/plain", b"Not Found")
