@@ -713,15 +713,26 @@ async function api(url, body=null){
   return {ok:r.ok, data:await r.json()};
 }
 
+function saveMe(data){
+  me = data;
+  localStorage.setItem('loev_okey_did', me.device_id);
+  localStorage.setItem('loev_okey_tok', me.token);
+  localStorage.setItem('loev_okey_nick', me.nickname);
+  localStorage.setItem('loev_okey_rec', me.recovery || '');
+}
+
+async function ensureSession(){
+  if(!me.nickname) return false;
+  const r = await api('/api/register', {nickname:me.nickname, device_id:me.device_id, token:me.token});
+  if(r.ok){ saveMe(r.data); return true; }
+  return false;
+}
+
 async function register(){
   const nick = document.getElementById('nickIn').value.trim();
   const r = await api('/api/register', {nickname:nick, device_id:me.device_id, token:me.token});
   if(!r.ok){ document.getElementById('loginErr').textContent = r.data.error || 'Hata'; return; }
-  me = r.data;
-  localStorage.setItem('loev_okey_did', me.device_id);
-  localStorage.setItem('loev_okey_tok', me.token);
-  localStorage.setItem('loev_okey_nick', me.nickname);
-  localStorage.setItem('loev_okey_rec', me.recovery);
+  saveMe(r.data);
   woodClack(1.15);
   showLobby();
 }
@@ -767,19 +778,27 @@ async function pollLobby(){
     box.innerHTML = r.data.rooms.map(rm => `
       <div class="radar-row">
         <div><b>Masa #${rm.id}</b> — ${rm.players.join(', ')} <span class="badge">${rm.count}/4</span></div>
-        ${rm.status==='waiting' ? `<button class="btn btn-gold" onclick="joinRoom('${rm.id}')">Katıl</button>` : '<span class="badge badge-live">Oyunda</span>'}
+        ${(rm.status==='waiting' || rm.has_bot) ? `<button class="btn btn-gold" onclick="joinRoom('${rm.id}')">${rm.status==='waiting'?'Katıl':'Bot Yerine Katıl'}</button>` : '<span class="badge badge-live">Oyunda</span>'}
       </div>`).join('');
   }
 }
 
 async function quickPlay(){
-  const r = await api('/api/quickplay', {device_id:me.device_id, token:me.token});
+  let r = await api('/api/quickplay', {device_id:me.device_id, token:me.token});
+  if(!r.ok && await ensureSession()){
+    r = await api('/api/quickplay', {device_id:me.device_id, token:me.token});
+  }
   if(r.ok){ woodClack(1.1); openRoom(r.data.room_id); }
+  else { notify(r.data.error || 'Masaya girilemedi', 'warn', 2200); }
 }
 
 async function joinRoom(rid){
-  const r = await api('/api/room/join', {room_id:rid, device_id:me.device_id, token:me.token});
+  let r = await api('/api/room/join', {room_id:rid, device_id:me.device_id, token:me.token});
+  if(!r.ok && await ensureSession()){
+    r = await api('/api/room/join', {room_id:rid, device_id:me.device_id, token:me.token});
+  }
   if(r.ok){ woodClack(1.1); openRoom(rid); }
+  else { notify(r.data.error || 'Masaya katılınamadı', 'warn', 2200); }
 }
 
 function openRoom(rid){
@@ -1334,7 +1353,7 @@ window.addEventListener('keydown', (e) => {
 
 if(me.device_id && me.token && me.nickname){
   api('/api/register', {nickname:me.nickname, device_id:me.device_id, token:me.token}).then(r => {
-    if(r.ok) showLobby();
+    if(r.ok){ saveMe(r.data); showLobby(); }
   });
 }
 setInterval(() => { if(curRoom && !drag) pollRoom(); else if(me.token && !curRoom) pollLobby(); }, 800);

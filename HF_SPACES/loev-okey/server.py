@@ -312,12 +312,14 @@ class Handler(BaseHTTPRequestHandler):
                 rooms_out = []
                 for r in ROOMS.values():
                     filled = sum(1 for s in r["seats"] if s is not None)
+                    has_bot = any(s is not None and s["is_bot"] for s in r["seats"])
                     rooms_out.append({
                         "id": r["id"],
                         "status": r["status"],
                         "players": [s["nickname"] for s in r["seats"] if s],
                         "count": filled,
                         "needs": 4 - filled,
+                        "has_bot": has_bot,
                     })
                 top_board = sorted(
                     [{"nickname": p["nickname"], "wins": p.get("wins", 0), "points": p.get("points", 0)} for p in PLAYERS.values()],
@@ -389,11 +391,23 @@ class Handler(BaseHTTPRequestHandler):
                 if len(nick) < 2:
                     self._json(400, {"error": "Takma ad en az 2 karakter olmalı."})
                     return
-                if any(p["nickname"].lower() == nick.lower() for p in PLAYERS.values()):
-                    self._json(409, {"error": "Bu takma ad başka bir tahtada kayıtlı!"})
-                    return
-                new_did = secrets.token_hex(12)
-                new_tok = secrets.token_hex(16)
+                # If another stale entry holds this nickname while NOT in any active room, allow same-device/offline reclaim
+                active_dids = {
+                    s["device_id"]
+                    for rm in ROOMS.values()
+                    for s in rm["seats"]
+                    if s is not None and not s["is_bot"]
+                }
+                for existing_did, existing_p in list(PLAYERS.items()):
+                    if existing_p["nickname"].lower() == nick.lower():
+                        if existing_did in active_dids:
+                            self._json(409, {"error": "Bu takma ad şu an bir masada oynuyor!"})
+                            return
+                        # Reclaim offline nickname cleanly (prevents lockouts after Render restarts)
+                        del PLAYERS[existing_did]
+                # Preserve client's device_id/token after Render cold restarts so localStorage never desyncs!
+                new_did = did if (len(did) >= 12 and did not in PLAYERS) else secrets.token_hex(12)
+                new_tok = tok if len(tok) >= 16 else secrets.token_hex(16)
                 rec = secrets.token_hex(3).upper()
                 PLAYERS[new_did] = {"nickname": nick, "token": new_tok, "recovery": rec, "wins": 0, "points": 0}
                 save_players()
