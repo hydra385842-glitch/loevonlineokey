@@ -416,18 +416,34 @@ class Handler(BaseHTTPRequestHandler):
                         r.setdefault("human_seen", {})[did] = time.time()
                         self._json(200, {"room_id": r["id"]})
                         return
-                # Phase-1: Join first waiting human room immediately!
+                # Phase-1: Join first waiting human room with an empty seat immediately!
                 for r in ROOMS.values():
                     if r["status"] == "waiting":
                         for i in range(4):
                             if r["seats"][i] is None:
                                 r["seats"][i] = {"device_id": did, "nickname": player["nickname"], "is_bot": False, "score": 0}
                                 r.setdefault("human_seen", {})[did] = time.time()
+                                r["updated_at"] = time.time()
                                 r["last_action"] = f"{player['nickname']} masaya oturdu!"
                                 if all(s is not None for s in r["seats"]):
                                     start_new_round(r)
                                 self._json(200, {"room_id": r["id"]})
                                 return
+                # Phase-2: Take over a bot seat in any active human room (waiting, playing, or round_over)!
+                for r in ROOMS.values():
+                    has_human = any(s is not None and not s["is_bot"] for s in r["seats"])
+                    if not has_human:
+                        continue
+                    for i in range(4):
+                        s = r["seats"][i]
+                        if s is not None and s["is_bot"]:
+                            old_bot = s["nickname"]
+                            r["seats"][i] = {"device_id": did, "nickname": player["nickname"], "is_bot": False, "score": 0}
+                            r.setdefault("human_seen", {})[did] = time.time()
+                            r["updated_at"] = time.time()
+                            r["last_action"] = f"{player['nickname']} ({old_bot} yerine) masaya oturdu!"
+                            self._json(200, {"room_id": r["id"]})
+                            return
                 r = create_room(did, player["nickname"])
                 self._json(200, {"room_id": r["id"]})
                 return
@@ -447,14 +463,27 @@ class Handler(BaseHTTPRequestHandler):
                 return
             my_seat = seat_of(room, did)
             if my_seat < 0:
-                # Allow joining specific waiting room
-                if parsed.path == "/api/room/join" and room["status"] == "waiting":
+                # Allow joining specific room: empty seat first, or take over a bot seat!
+                if parsed.path == "/api/room/join":
+                    if room["status"] == "waiting":
+                        for i in range(4):
+                            if room["seats"][i] is None:
+                                room["seats"][i] = {"device_id": did, "nickname": player["nickname"], "is_bot": False, "score": 0}
+                                room.setdefault("human_seen", {})[did] = time.time()
+                                room["updated_at"] = time.time()
+                                room["last_action"] = f"{player['nickname']} masaya oturdu!"
+                                if all(s is not None for s in room["seats"]):
+                                    start_new_round(room)
+                                self._json(200, {"ok": True, "room_id": room["id"]})
+                                return
                     for i in range(4):
-                        if room["seats"][i] is None:
+                        s = room["seats"][i]
+                        if s is not None and s["is_bot"]:
+                            old_bot = s["nickname"]
                             room["seats"][i] = {"device_id": did, "nickname": player["nickname"], "is_bot": False, "score": 0}
                             room.setdefault("human_seen", {})[did] = time.time()
-                            if all(s is not None for s in room["seats"]):
-                                start_new_round(room)
+                            room["updated_at"] = time.time()
+                            room["last_action"] = f"{player['nickname']} ({old_bot} yerine) masaya oturdu!"
                             self._json(200, {"ok": True, "room_id": room["id"]})
                             return
                 self._json(403, {"error": "Bu masada oturmuyorsun"})
